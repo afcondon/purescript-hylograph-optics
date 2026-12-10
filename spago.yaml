@@ -2,7 +2,7 @@ package:
   name: hylograph-optics
   description: "Optics (lenses, prisms, traversals) for Hylograph data structures"
   publish:
-    version: 0.1.0
+    version: 0.2.0
     license: MIT
     location:
       githubOwner: afcondon
