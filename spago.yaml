@@ -11,7 +11,7 @@ package:
     - arrays: ">=7.3.0 <8.0.0"
     - foldable-traversable: ">=6.0.0 <7.0.0"
     - free: ">=7.1.0 <8.0.0"
-    - hylograph-graph: ">=0.1.0 <0.2.0"
+    - hylograph-graph: ">=0.3.0 <0.4.0"
     - lists: ">=7.0.0 <8.0.0"
     - maybe: ">=6.0.0 <7.0.0"
     - ordered-collections: ">=3.2.0 <4.0.0"
