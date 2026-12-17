@@ -1,168 +1,181 @@
 -- | Tree Optics
 -- |
--- | Lenses, traversals, and folds for rose trees.
--- | These optics work with the Cofree-based Tree from psd3-tree.
+-- | Lenses, traversals and folds for rose trees: `Data.Tree` from
+-- | `tree-rose`, which is `Cofree List`.
+-- |
+-- | Every optic here obeys its laws, and the test suite checks them. Where
+-- | something cannot be a lawful traversal it is offered as what it is:
+-- | `_allNodes` focuses every subtree, and subtrees overlap, so it is a
+-- | `Fold` (for querying), not a traversal. To update every value use
+-- | `_allValues`; to know each value's depth use `_allValuesWithDepth`.
 module Hylograph.Optics.Tree
-  ( -- * Basic Lenses
+  ( -- * Lenses
     _root
   , _children
   , _forest
+    -- * Folds
+  , _allNodes
     -- * Traversals
+  , _allValues
+  , _allValuesWithDepth
   , _leaves
   , _branches
   , _atDepth
-  , _allNodes
-    -- * Indexed Access
+  , _matching
+    -- * Indexed access
   , _childAt
   , nodeAtPath
-    -- * Predicates
-  , _matching
   ) where
 
 import Prelude
 
-import Control.Comonad.Cofree (Cofree, head, tail, mkCofree)
-import Data.Lens (Lens', Traversal', lens, traversed, wander)
-import Data.Lens.Fold (filtered)
-import Data.List (List(..), (!!), updateAt, length)
-import Data.Maybe (Maybe(..), fromMaybe)
-import Data.Traversable (class Traversable, traverse)
-import Data.Tree (Tree, Forest)
+import Control.Comonad.Cofree (head, mkCofree, tail)
+import Data.Foldable (foldMap)
+import Data.Lens (Fold', Lens', Traversal', filtered, lens, traversed, wander)
+import Data.Lens.Index (ix)
+import Data.Lens.Indexed (itraversed)
+import Data.Lens.Internal.Forget (Forget(..))
+import Data.Lens.Types (AffineTraversal', IndexedTraversal')
+import Data.List (List(..), (!!))
+import Data.Maybe (Maybe(..))
+import Data.Traversable (traverse)
+import Data.Tree (Forest, Tree)
 
 -- =============================================================================
--- Basic Lenses
+-- Lenses
 -- =============================================================================
 
--- | Focus on the root value of a tree.
+-- | The root value of a tree.
 -- |
 -- | ```purescript
--- | view _root (mkTree 1 [mkTree 2 [], mkTree 3 []])
--- | -- => 1
--- |
--- | set _root 100 tree
--- | -- Changes root to 100, children unchanged
+-- | view _root (mkTree 1 (mkTree 2 Nil : Nil))   -- 1
+-- | set _root 100 tree                          -- root 100, children unchanged
 -- | ```
 _root :: forall a. Lens' (Tree a) a
 _root = lens head \tree newRoot -> mkCofree newRoot (tail tree)
 
--- | Focus on the children of a tree (as a List of Trees).
--- |
--- | ```purescript
--- | view _children tree
--- | -- => List of child trees
--- |
--- | over _children (filter hasValue) tree
--- | -- Filter children by some predicate
--- | ```
+-- | The children of a tree, as a `List` of trees.
 _children :: forall a. Lens' (Tree a) (List (Tree a))
 _children = lens tail \tree newChildren -> mkCofree (head tree) newChildren
 
--- | Alias for _children (Forest = List Tree)
+-- | Alias for `_children` (`Forest a = List (Tree a)`).
 _forest :: forall a. Lens' (Tree a) (Forest a)
 _forest = _children
+
+-- =============================================================================
+-- Folds
+-- =============================================================================
+
+-- | Every subtree of the tree, the tree itself first, in pre-order.
+-- |
+-- | A `Fold`, not a traversal: the subtrees overlap (each contains its
+-- | descendants' subtrees), so no update through all of them at once can be
+-- | lawful. Use it to query; compose with `_root` to read every value with
+-- | its subtree in reach.
+-- |
+-- | ```purescript
+-- | toListOf _allNodes tree                       -- every subtree
+-- | lengthOf (_allNodes <<< filtered isLeaf) tree  -- how many leaves
+-- | ```
+-- |
+-- | To update every value, use `_allValues`.
+_allNodes :: forall r a. Monoid r => Fold' r (Tree a) (Tree a)
+_allNodes (Forget visit) = Forget go
+  where
+  go tree = visit tree <> foldMap go (tail tree)
 
 -- =============================================================================
 -- Traversals
 -- =============================================================================
 
--- | Traverse all leaf nodes (nodes with no children).
+-- | Every value in the tree, in pre-order (the root, then each child's
+-- | subtree in turn). Lawful: it is `traversed`, since `Cofree List` is
+-- | `Traversable`.
 -- |
 -- | ```purescript
--- | toListOf _leaves tree
--- | -- => List of all leaf values
--- |
--- | over _leaves (*2) tree
--- | -- Double all leaf values
+-- | over _allValues (_ * 2) tree
+-- | toListOf _allValues tree == toListOf (_allNodes <<< _root) tree
 -- | ```
+_allValues :: forall a. Traversal' (Tree a) a
+_allValues = traversed
+
+-- | Every value in the tree, indexed by its depth (the root is at 0), in
+-- | pre-order. It is `itraversed`: `Cofree`'s `TraversableWithIndex Int`
+-- | index is the depth.
+-- |
+-- | ```purescript
+-- | maximumOf (asIndex _allValuesWithDepth) tree     -- the tree's height
+-- | iover _allValuesWithDepth (\depth v -> ...) tree
+-- | ```
+_allValuesWithDepth :: forall a. IndexedTraversal' Int (Tree a) a
+_allValuesWithDepth = itraversed
+
+-- | The values of every leaf (a node with no children), in pre-order.
+-- | Lawful: updating a value never changes whether its node is a leaf.
 _leaves :: forall a. Traversal' (Tree a) a
-_leaves = _allNodes <<< filtered isLeaf <<< _root
+_leaves = wander go
   where
-  isLeaf tree = length (tail tree) == 0
+  go :: forall f. Applicative f => (a -> f a) -> Tree a -> f (Tree a)
+  go visit tree = case tail tree of
+    Nil -> (\value -> mkCofree value Nil) <$> visit (head tree)
+    children -> mkCofree (head tree) <$> traverse (go visit) children
 
--- | Traverse all branch nodes (nodes with children).
--- |
--- | ```purescript
--- | toListOf _branches tree
--- | -- => List of all branch values
--- | ```
+-- | The values of every branch (a node with children), in pre-order.
+-- | Lawful for the same reason as `_leaves`.
 _branches :: forall a. Traversal' (Tree a) a
-_branches = _allNodes <<< filtered isBranch <<< _root
+_branches = wander go
   where
-  isBranch tree = length (tail tree) > 0
+  go :: forall f. Applicative f => (a -> f a) -> Tree a -> f (Tree a)
+  go visit tree = case tail tree of
+    Nil -> pure tree
+    children -> mkCofree <$> visit (head tree) <*> traverse (go visit) children
 
--- | Traverse all nodes at a specific depth.
--- | Depth 0 is the root, depth 1 is immediate children, etc.
+-- | The values at one depth: 0 is the root, 1 its children, and so on.
+-- | A negative depth focuses nothing.
 -- |
 -- | ```purescript
--- | toListOf (_atDepth 2) tree
--- | -- => List of all grandchild values
+-- | toListOf (_atDepth 2) tree   -- every grandchild's value
 -- | ```
 _atDepth :: forall a. Int -> Traversal' (Tree a) a
-_atDepth 0 = _root
-_atDepth n = _children <<< traversed <<< _atDepth (n - 1)
-
--- | Traverse ALL nodes in the tree (pre-order).
--- | Note: This traverses subtrees, not just values.
--- |
--- | ```purescript
--- | toListOf _allNodes tree
--- | -- => Every subtree in the tree
--- | ```
-_allNodes :: forall a. Traversal' (Tree a) (Tree a)
-_allNodes = wander go
+_atDepth depth = wander (go depth)
   where
-  go :: forall f. Applicative f => (Tree a -> f (Tree a)) -> Tree a -> f (Tree a)
-  go f tree =
-    (\newTree newChildren -> mkCofree (head newTree) newChildren)
-      <$> f tree
-      <*> traverse (go f) (tail tree)
+  go :: forall f. Applicative f => Int -> (a -> f a) -> Tree a -> f (Tree a)
+  go remaining visit tree = case compare remaining 0 of
+    LT -> pure tree
+    EQ -> (\value -> mkCofree value (tail tree)) <$> visit (head tree)
+    GT -> mkCofree (head tree) <$> traverse (go (remaining - 1) visit) (tail tree)
+
+-- | The values that satisfy a predicate, in pre-order.
+-- |
+-- | Lawful only for updates that keep the predicate true of the values
+-- | they change, as for any `filtered`: `over (_matching (_ > 5)) (_ - 10)`
+-- | is not.
+_matching :: forall a. (a -> Boolean) -> Traversal' (Tree a) a
+_matching predicate = _allValues <<< filtered predicate
 
 -- =============================================================================
--- Indexed Access
+-- Indexed access
 -- =============================================================================
 
--- | Focus on a specific child by index.
--- | Returns Nothing if index out of bounds.
+-- | The child at an index, if there is one: `_children <<< ix index`.
+-- | Setting it when there is no such child leaves the tree unchanged.
 -- |
 -- | ```purescript
--- | preview (_childAt 0) tree
--- | -- => Maybe the first child
+-- | preview (_childAt 0) tree          -- Maybe the first child
+-- | set (_childAt 1) replacement tree  -- replace the second child, if any
 -- | ```
-_childAt :: forall a. Int -> Lens' (Tree a) (Maybe (Tree a))
-_childAt idx = lens getter setter
-  where
-  getter tree = tail tree !! idx
-  setter tree mChild = mkCofree (head tree) $
-    case mChild of
-      Nothing -> tail tree
-      Just child -> fromMaybe (tail tree) $ updateAt idx child (tail tree)
+_childAt :: forall a. Int -> AffineTraversal' (Tree a) (Tree a)
+_childAt index = _children <<< ix index
 
--- | Get the node at a path if it exists.
--- | This is a simple accessor, not an optic.
+-- | The subtree at a path of child indices, if it exists. An accessor, not
+-- | an optic.
 -- |
 -- | ```purescript
--- | nodeAtPath [0, 1, 2] tree
--- | -- => Maybe the node at that path
+-- | nodeAtPath (0 : 1 : Nil) tree   -- the second child of the first child
 -- | ```
 nodeAtPath :: forall a. List Int -> Tree a -> Maybe (Tree a)
-nodeAtPath Nil tree = Just tree
-nodeAtPath (Cons idx rest) tree =
-  case tail tree !! idx of
+nodeAtPath path tree = case path of
+  Nil -> Just tree
+  Cons index rest -> case tail tree !! index of
     Nothing -> Nothing
     Just child -> nodeAtPath rest child
-
--- =============================================================================
--- Predicate-based
--- =============================================================================
-
--- | Traverse nodes matching a predicate on their value.
--- |
--- | ```purescript
--- | toListOf (_matching (> 5)) tree
--- | -- => All node values greater than 5
--- |
--- | over (_matching isEven) (*2) tree
--- | -- Double all even values
--- | ```
-_matching :: forall a. (a -> Boolean) -> Traversal' (Tree a) a
-_matching pred = _allNodes <<< filtered (pred <<< head) <<< _root

@@ -7,12 +7,16 @@
 -- |
 -- | ## Quick Reference
 -- |
--- | **Trees:**
--- | - `_root` - Focus on root value
--- | - `_children` - Focus on child list
--- | - `_leaves` - Traverse all leaves
--- | - `_atDepth n` - Traverse nodes at depth n
--- | - `_nodeAtPath [i,j,k]` - Focus on node at path
+-- | **Trees** (`Data.Tree` from `tree-rose`; every optic is lawful):
+-- | - `_root` - Lens onto the root value
+-- | - `_children` - Lens onto the list of child trees
+-- | - `_allNodes` - Fold over every subtree (for querying; not a traversal)
+-- | - `_allValues` - Traverse every value, pre-order
+-- | - `_allValuesWithDepth` - The same, indexed by depth
+-- | - `_leaves`, `_branches` - Traverse leaf / branch values
+-- | - `_atDepth n` - Traverse the values at depth n
+-- | - `_childAt i` - Affine traversal onto the i-th child, if any
+-- | - `nodeAtPath (i : j : Nil)` - The subtree at a path (an accessor)
 -- |
 -- | **Graphs:**
 -- | - `_node id` - Focus on specific node
@@ -30,8 +34,10 @@
 -- | -- Trees
 -- | view _root myTree                    -- Get root value
 -- | set _root 100 myTree                 -- Set root to 100
--- | over _leaves (*2) myTree             -- Double all leaves
+-- | over _leaves (_ * 2) myTree          -- Double all leaves
+-- | over _allValues (_ + 1) myTree       -- Increment every value
 -- | toListOf (_atDepth 2) myTree         -- Get all grandchildren
+-- | lengthOf _allNodes myTree            -- Count the nodes
 -- |
 -- | -- Graphs
 -- | preview (_node (NodeId "A")) graph   -- Get node if exists
