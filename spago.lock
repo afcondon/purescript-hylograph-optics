@@ -49,7 +49,7 @@
     },
     "package_set": {
       "address": {
-        "registry": "87.3.0"
+        "registry": "87.4.0"
       },
       "compiler": ">=0.15.17 <0.16.0",
       "content": {
@@ -164,7 +164,7 @@
         "echarts-simple": "0.0.1",
         "effect": "4.0.1",
         "either": "6.1.1",
-        "elmish": "0.16.0",
+        "elmish": "0.16.1",
         "elmish-enzyme": "0.1.1",
         "elmish-hooks": "0.12.0",
         "elmish-html": "0.14.0",
@@ -259,6 +259,8 @@
         "halogen-widgets": "0.6.0",
         "halogen-xterm": "2.0.0",
         "harmonia": "0.3.0",
+        "hawser": "0.1.1",
+        "hawser-fetch": "0.1.0",
         "heckin": "2.0.1",
         "heterogeneous": "0.7.0",
         "homogeneous": "0.4.0",
@@ -276,11 +278,11 @@
         "hylograph-graph": "0.3.2",
         "hylograph-graph-json": "0.2.0",
         "hylograph-isometric": "0.1.1",
-        "hylograph-layout": "0.7.0",
+        "hylograph-layout": "0.7.1",
         "hylograph-layout-components": "0.1.0",
         "hylograph-music": "0.4.2",
         "hylograph-onion": "0.1.0",
-        "hylograph-optics": "0.2.1",
+        "hylograph-optics": "0.3.0",
         "hylograph-selection": "0.8.0",
         "hylograph-simulation": "2.0.3",
         "hylograph-simulation-core": "0.1.1",
@@ -464,7 +466,7 @@
         "punycode": "1.0.0",
         "puppy-runtime": "0.2.0",
         "puregrain": "0.7.0",
-        "purs-solid": "0.3.0",
+        "purs-solid": "0.3.1",
         "pursfmt": "0.17.0",
         "qualified-do": "2.2.0",
         "quantities": "12.2.1",

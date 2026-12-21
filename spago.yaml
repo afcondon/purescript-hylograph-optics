@@ -28,5 +28,5 @@ package:
 
 workspace:
   packageSet:
-    registry: 87.3.0
+    registry: 87.4.0
   extraPackages: {}
